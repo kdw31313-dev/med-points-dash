@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>의사 플랫폼 5종 자동화 대시보드</title>
+<style>
+  :root {
+    --bg: #f6f8fa; --card: #ffffff; --border: #e5e8ec;
+    --ink: #19212c; --muted: #647082; --accent: #1d6f5c;
+    --ok-bg: #e7f6f0; --ok-ink: #146c4c;
+    --warn-bg: #fff4e0; --warn-ink: #a35c00;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: "Pretendard", "Malgun Gothic", -apple-system, sans-serif; background: var(--bg); color: var(--ink); line-height: 1.5; }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 24px 16px 60px; }
+  .lock-box { max-width: 380px; margin: 90px auto; background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 28px 24px; text-align: center; }
+  .lock-box h1 { font-size: 19px; margin: 0 0 8px; }
+  .lock-box p { font-size: 13px; color: var(--muted); margin: 0 0 18px; }
+  .lock-box input[type="password"] { width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px; margin-bottom: 10px; }
+  .lock-box button { width: 100%; padding: 10px; background: var(--accent); color: #fff; border: 0; border-radius: 8px; font-size: 14px; font-weight: 600; cursor: pointer; }
+  .err { color: #b42318; font-size: 12px; margin-top: 8px; min-height: 18px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 14px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 21px; font-weight: 700; }
+  .sub { color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .btn-row { display: flex; gap: 8px; }
+  button.btn { background: var(--accent); color: #fff; border: 0; padding: 8px 13px; border-radius: 8px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  button.btn.sec { background: #fff; color: var(--ink); border: 1px solid var(--border); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; margin-bottom: 16px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; overflow-x: auto; }
+  .card h2 { margin: 0 0 10px; font-size: 15px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+  .badge { display: inline-block; font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .ok { background: var(--ok-bg); color: var(--ok-ink); }
+  .warn { background: var(--warn-bg); color: var(--warn-ink); }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; border-bottom: 1px solid #f1f3f5; font-size: 13px; gap: 8px; }
+  .row:last-child { border-bottom: 0; }
+  .muted { color: var(--muted); font-size: 12px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; min-width: 480px; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #f1f3f5; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; background: #fafbfc; }
+  .bar-bg { height: 7px; background: #edf0f3; border-radius: 99px; overflow: hidden; margin-top: 4px; }
+  .bar-fill { height: 100%; background: var(--accent); }
+</style>
+</head>
+<body>
+<div id="lock" class="lock-box">
+  <h1>🍡 자동화 대시보드</h1>
+  <p>접속 비밀번호를 입력하면 현황을 복호화해 보여드립니다.</p>
+  <form onsubmit="unlock(event)">
+    <input id="pw" type="password" placeholder="비밀번호 입력" autocomplete="current-password" required />
+    <button type="submit">열기</button>
+  </form>
+  <label style="display:flex;align-items:center;justify-content:center;gap:6px;margin-top:10px;font-size:12px;color:#647082;">
+    <input id="remember" type="checkbox" checked /> 이 기기에서 로그인 유지
+  </label>
+  <div id="lock-err" class="err"></div>
+</div>
+
+<div id="app" class="wrap" style="display:none;">
+  <header>
+    <div>
+      <h1>의사 플랫폼 5종 자동화 대시보드</h1>
+      <div class="sub" id="meta">불러오는 중...</div>
+    </div>
+    <div class="btn-row">
+      <button class="btn" onclick="refreshData()">새로고침</button>
+      <button class="btn sec" onclick="logout()">잠금</button>
+    </div>
+  </header>
+
+  <div class="grid" id="top-cards"></div>
+
+  <div class="card" style="margin-bottom:16px;">
+    <h2>닥터빌 오늘 강의 &amp; 사후 설문 오픈 현황 <span class="muted">종료 직후 매 10·40분 체크</span></h2>
+    <div id="dv-table"></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>인터MD 체험미션 진행률</h2>
+      <div id="intermd-mission"></div>
+    </div>
+    <div class="card">
+      <h2>예약 작업 스케줄러 현황</h2>
+      <div id="task-table"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const b64ToBytes = (s) => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const badge = (ok, y = "완료", n = "대기") =>
+  '<span class="badge ' + (ok ? 'ok' : 'warn') + '">' + (ok ? y : n) + '</span>';
+
+async function decryptPayload(enc, password) {
+  const salt = b64ToBytes(enc.salt);
+  const iv = b64ToBytes(enc.iv);
+  const data = b64ToBytes(enc.data);
+  const keyMat = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveKey"]);
+  const key = await crypto.subtle.deriveKey(
+    { name: "PBKDF2", salt, iterations: enc.iter || 100000, hash: "SHA-256" },
+    keyMat,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["decrypt"]
+  );
+  const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, data);
+  return JSON.parse(new TextDecoder().decode(plainBuf));
+}
+
+function render(d) {
+  document.getElementById('meta').textContent =
+    '최근 동기화: ' + d.nowStr + ' · 야간 자가검수 연속 무오류: ' + (d.health?.cleanStreakDays || 0) + '일';
+
+  const kmRows = (d.keymedi?.accounts || []).map(a =>
+    '<div class="row"><span><strong>' + a.label + '</strong><br><span class="muted">브랜드관 ' + a.brandhallCount + '건 · 설문 ' + a.surveysDone + '건 · Live ' + a.meditvCount + '회</span></span>' +
+    '<span>' + badge(a.attendanceDone, '출석 완료', '출석 대기') + ' ' + badge(a.drLoungeDone, '라운지 6/6', '라운지 진행') + '</span></div>'
+  ).join('');
+
+  document.getElementById('top-cards').innerHTML = [
+    '<div class="card"><h2>메디게이트 ' + badge(d.medigate.ranToday, '오늘 실행됨', '대기') + '</h2>' +
+      '<div class="row"><span>이번 달 미션 시작</span>' + badge(d.medigate.missionStarted, '활성화', '미시작') + '</div>' +
+      '<div class="row"><span>의학정보 열람·퀴즈</span><strong>' + d.medigate.edetailingDone + ' / ' + d.medigate.edetailingTarget + '건</strong></div>' +
+      '<div class="row"><span>웹 심포지움 20분 시청</span><strong>' + d.medigate.symposiumWatched + '회</strong></div>' +
+    '</div>',
+    '<div class="card"><h2>키메디 (3계정 순차)</h2>' + kmRows + '</div>',
+    '<div class="card"><h2>HMP · 인터MD</h2>' +
+      '<div class="row"><span>HMP 출석·신청 (02:00)</span>' + badge(d.hmp.attendanceToday, '오늘 로그 있음', '대기') + '</div>' +
+      '<div class="row"><span>HMP 라이브 강의 (13:10 / 18:00)</span>' + badge(d.hmp.lectureToday, '오늘 로그 있음', '대기') + '</div>' +
+      '<div class="row"><span>HMP 강의 후 설문 (14·19·20시)</span>' + badge(d.hmp.surveyToday, '오늘 로그 있음', '대기') + '</div>' +
+      '<div class="row"><span>인터MD 오늘의 퀴즈</span>' + badge(d.intermd.quizToday, '참여 완료', '대기') + '</div>' +
+    '</div>'
+  ].join('');
+
+  const dvItems = [...(d.doctorville.todaySeminars || []), ...(d.doctorville.pendingSurveys || [])];
+  const seen = new Set();
+  const uniqueDv = dvItems.filter(x => { const k = x.account + x.title + x.date; if (seen.has(k)) return false; seen.add(k); return true; });
+  document.getElementById('dv-table').innerHTML = uniqueDv.length === 0
+    ? '<div class="muted">오늘 예정된 강의나 미완료(pending) 사후 설문이 없습니다.</div>'
+    : '<table><thead><tr><th>계정</th><th>날짜 · 시간</th><th>강의명</th><th>설문 창구</th><th>상태</th></tr></thead><tbody>' +
+      uniqueDv.map(s =>
+        '<tr><td>' + s.account + '</td><td>' + s.date + ' ' + s.time + '</td><td>' + s.title + '</td><td class="muted">' + s.surveyWindow + '</td><td>' +
+        (s.status === 'completed' ? '<span class="badge ok">설문 완료</span>' : '<span class="badge warn">설문 대기</span>') + '</td></tr>'
+      ).join('') + '</tbody></table>';
+
+  const m = d.intermd.mission || {};
+  document.getElementById('intermd-mission').innerHTML =
+    '<div class="muted" style="margin-bottom:10px;">' + (m.title || '') + ' (' + (m.period || '') + ')</div>' +
+    (m.progress || []).map(p => {
+      const pct = Math.min(100, Math.round((p.current / Math.max(1, p.target)) * 100));
+      return '<div style="margin-bottom:10px;"><div class="row" style="border:0;padding:0;"><span>' + p.label + '</span><strong>' + p.current + ' / ' + p.target + '</strong></div><div class="bar-bg"><div class="bar-fill" style="width:' + pct + '%"></div></div></div>';
+    }).join('');
+
+  document.getElementById('task-table').innerHTML =
+    '<table><thead><tr><th>작업명</th><th>상태</th><th>다음 실행</th></tr></thead><tbody>' +
+    (d.tasks || []).map(t =>
+      '<tr><td>' + t.name + '</td><td><span class="badge ' + (t.state === 'Ready' ? 'ok' : 'warn') + '">' + t.state + '</span></td><td class="muted">' + t.next + '</td></tr>'
+    ).join('') + '</tbody></table>';
+}
+
+async function loadWithPass(pw) {
+  const res = await fetch('./status.enc.json?t=' + Date.now());
+  const enc = await res.json();
+  const data = await decryptPayload(enc, pw);
+  document.getElementById('lock').style.display = 'none';
+  document.getElementById('app').style.display = 'block';
+  render(data);
+}
+
+async function unlock(e) {
+  e.preventDefault();
+  const pw = document.getElementById('pw').value;
+  const errEl = document.getElementById('lock-err');
+  errEl.textContent = '';
+  try {
+    await loadWithPass(pw);
+    if (document.getElementById('remember').checked) localStorage.setItem('dash_pw', pw);
+    else sessionStorage.setItem('dash_pw', pw);
+  } catch {
+    errEl.textContent = '비밀번호가 올바르지 않거나 데이터를 불러오지 못했습니다.';
+  }
+}
+
+async function refreshData() {
+  const pw = localStorage.getItem('dash_pw') || sessionStorage.getItem('dash_pw');
+  if (pw) await loadWithPass(pw);
+}
+
+function logout() {
+  localStorage.removeItem('dash_pw');
+  sessionStorage.removeItem('dash_pw');
+  location.reload();
+}
+
+(async () => {
+  const saved = localStorage.getItem('dash_pw') || sessionStorage.getItem('dash_pw');
+  if (saved) {
+    try { await loadWithPass(saved); } catch { localStorage.removeItem('dash_pw'); }
+  }
+})();
+</script>
+</body>
+</html>
