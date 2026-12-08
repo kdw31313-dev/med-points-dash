@@ -130,11 +130,43 @@
   .section-h { font-size: 15px; font-weight: 700; margin: 26px 0 10px; }
   footer { margin-top: 28px; color: var(--muted); font-size: 12px; text-align: center; }
 
+  .pts-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
+  .pts-head h2 { margin: 0; font-size: 15px; font-weight: 700; }
+  .pts-head .sub { font-size: 12px; color: var(--muted); }
+  .pts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .pt { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 15px 13px; min-width: 0; display: flex; flex-direction: column; gap: 9px; position: relative; overflow: hidden; }
+  .pt::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 3px; background: var(--site-c, var(--accent)); opacity: 0.85; }
+  .pt-name { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; }
+  .pt-total { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.15; overflow-wrap: anywhere; }
+  .pt-total small { font-size: 12px; font-weight: 600; color: var(--muted); margin-left: 2px; }
+  .pt-total.na { font-size: 16px; color: var(--muted); }
+  .pt-meta { font-size: 11.5px; color: var(--muted); line-height: 1.45; }
+  .pt-meta b { color: var(--ink-2); font-weight: 600; }
+  .pt-meta .warn { color: var(--prog); font-weight: 600; }
+  .pt-accs { display: grid; gap: 3px; padding: 7px 0; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
+  .pt-acc { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+  .pt-acc span:first-child { color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pt-acc span:first-child i { font-style: normal; color: var(--muted); font-size: 11px; margin-left: 3px; }
+  .pt-acc span:last-child { font-weight: 600; white-space: nowrap; }
+  .pt-acc .na { color: var(--muted); font-weight: 500; }
+  .pt-use { display: grid; gap: 5px; }
+  .pt-badge { justify-self: start; display: inline-flex; padding: 2px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; }
+  .pt-badge.np { background: #e3f6e9; color: #0b7a3b; } .pt-badge.vc { background: #eaf1fd; color: #2456a8; }
+  .pt-badge.no { background: var(--wait-bg); color: var(--wait); } .pt-badge.unk { background: transparent; color: var(--muted); border: 1px dashed var(--line); }
+  .pt-use p { margin: 0; font-size: 12px; color: var(--ink-2); line-height: 1.45; }
+  .pt-use p.cond { color: var(--muted); font-size: 11.5px; }
+  .pt-src { font-size: 11px; color: var(--muted); margin-top: auto; }
+  .pt-src a { color: var(--accent); text-decoration: none; font-weight: 600; }
+
+  @media (max-width: 1180px) { .pts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 1020px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 760px) {
     .wrap { padding: 16px 14px 48px; }
     h1 { font-size: 19px; }
     .kpis { grid-template-columns: minmax(0, 1fr); }
+    .pts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .pt { padding: 13px 12px 12px; }
+    .pt-total { font-size: 19px; }
     .sites { grid-template-columns: minmax(0, 1fr); }
     .kpi-main { gap: 12px; }
     .mini { grid-template-columns: 70px minmax(0, 1fr) 40px; }
@@ -146,6 +178,7 @@
     .next .nm { margin-left: 0; width: 100%; }
     th, td { padding: 8px 6px; }
   }
+  @media (max-width: 420px) { .pts { grid-template-columns: minmax(0, 1fr); } }
 </style>
 <style>
   .lock-box { max-width: 380px; margin: 12vh auto 0; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 30px 26px; }
@@ -186,6 +219,8 @@
       <button class="btn ghost" onclick="logout()">잠금</button>
     </div>
   </header>
+  <div class="pts-head"><h2>사이트별 포인트</h2><span class="sub" id="pts-sub"></span></div>
+  <section class="pts" id="points"></section>
   <section class="kpis" id="kpis"></section>
   <nav class="tabs" id="tabs"></nav>
   <section class="sites" id="sites"></section>
@@ -405,9 +440,59 @@ function renderIntermd(d) {
 
 var RENDERERS = { medigate: renderMedigate, keymedi: renderKeymedi, doctorville: renderDoctorville, hmp: renderHmp, intermd: renderIntermd };
 
+function fmtN(n) { return Number(n).toLocaleString('ko-KR'); }
+function kstStamp(iso) {
+  var t = Date.parse(iso || '');
+  if (!isFinite(t)) return '';
+  var k = new Date(t + 9 * 3600000).toISOString();
+  return k.slice(5, 10).replace('-', '/') + ' ' + k.slice(11, 16);
+}
+function npBadge(u) {
+  if (!u) return '<span class="pt-badge unk">사용처 미확인</span>';
+  if (u.naverpay === true) return '<span class="pt-badge np">네이버페이 전환</span>';
+  if (u.naverpay === 'voucher') return '<span class="pt-badge vc">네이버페이 상품권</span>';
+  if (u.naverpay === false) return '<span class="pt-badge no">네이버페이 미지원</span>';
+  return '<span class="pt-badge unk">네이버페이 미확인</span>';
+}
+function renderPoints(d) {
+  var P = (d.points || {}).sites || {};
+  var sub = document.getElementById('pts-sub');
+  if (sub) sub.textContent = '잔액은 읽기 전용 조회 · 사용처 확인 ' + (((d.points || {}).usageUpdatedAt) || '미확인');
+  return SITES.map(function (s) {
+    var p = P[s.key] || { accounts: [] };
+    var u = p.usage;
+    var unit = (u && u.unit) || 'P';
+    var accs = p.accounts || [];
+    var total = p.total == null
+      ? '<div class="pt-total na">미조회</div>'
+      : '<div class="pt-total">' + fmtN(p.total) + '<small>' + esc(unit) + (accs.length > 1 ? ' 합계' : '') + '</small></div>';
+    var accHtml = accs.length > 1 ? '<div class="pt-accs">' + accs.map(function (a) {
+      return '<div class="pt-acc"><span>' + esc(a.name) + (a.mask ? '<i>' + esc(a.mask) + '</i>' : '') + '</span>' +
+        (a.ok ? '<span>' + fmtN(a.balance) + '</span>' : '<span class="na" title="' + esc(a.error) + '">미조회</span>') + '</div>';
+    }).join('') + '</div>' : '';
+    var single = accs.length === 1 ? accs[0] : null;
+    var meta = [];
+    meta.push('마지막 조회 <b>' + (p.checkedAt ? esc(kstStamp(p.checkedAt)) : '미조회') + '</b>' + (single && !single.ok ? ' · <span class="warn">' + esc(single.error) + '</span>' : '') + (p.partial ? ' · <span class="warn">일부 계정 미조회</span>' : ''));
+    if (p.expiringTotal != null) {
+      var note = single ? single.expiringNote : (accs[0] && accs[0].expiringNote) || '';
+      meta.push('소멸 예정 <b' + (p.expiringTotal > 0 ? ' class="warn"' : '') + '>' + fmtN(p.expiringTotal) + esc(unit) + '</b>' + (note ? ' · ' + esc(note) : ''));
+    } else if (p.total != null) {
+      meta.push('소멸 예정 <b>미확인</b>');
+    }
+    var use = '<div class="pt-use">' + npBadge(u) +
+      (u ? '<p>' + esc(u.usage || '미확인') + '</p>' + (u.conditions ? '<p class="cond">' + esc(u.conditions) + '</p>' : '') : '<p>미확인</p>') + '</div>';
+    var src = u && u.sourceUrl ? '<div class="pt-src">출처 <a href="' + esc(u.sourceUrl) + '" target="_blank" rel="noopener">공식 페이지</a> · ' + esc(u.checkedAt || '') + ' 확인</div>' : '';
+    return '<article class="pt" style="--site-c:var(--c-' + s.key + ')"><div class="pt-name"><span class="dot" style="background:var(--c-' + s.key + ')"></span>' + s.name + '</div>' +
+      total + accHtml + '<div class="pt-meta">' + meta.join('<br>') + '</div>' + use + src + '</article>';
+  }).join('');
+}
+
 function render(d) {
   LAST = d;
   document.getElementById('meta').textContent = '기준 시각 ' + (d.nowStr || '-') + ' · 야간 자가검수 연속 무오류 ' + ((d.health || {}).cleanStreakDays || 0) + '일';
+
+  var ptsEl = document.getElementById('points');
+  if (ptsEl) ptsEl.innerHTML = renderPoints(d);
 
   var stats = SITES.map(function (s) { var t = siteToday(d, s.key); return { site: s, done: t.done, total: t.total }; });
   var allDone = 0, allTotal = 0;
