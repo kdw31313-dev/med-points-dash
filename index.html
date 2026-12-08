@@ -235,7 +235,7 @@ var SITES = [
   { key: 'medigate', name: '메디게이트', sub: '1계정 · 의학정보 열람·퀴즈 · 웹 심포지움', wide: false },
   { key: 'keymedi', name: '키메디', sub: '3계정 · 출석 · 월간 미션 · 닥터라운지', wide: false },
   { key: 'doctorville', name: '닥터빌', sub: '3계정 · 출석 · 퀴즈 · 강의 사후 설문', wide: true },
-  { key: 'hmp', name: 'HMP', sub: '3계정 · 출석 · 라이브 강의 · 강의 후 설문', wide: false },
+  { key: 'hmp', name: 'HMP', sub: '3계정 · 출석·룰렛 · 라이브 강의 · 강의 후 설문', wide: false },
   { key: 'intermd', name: '인터MD', sub: '1계정 · 오늘의 퀴즈 · 체험미션 · 라이브', wide: false }
 ];
 var STATES = {
@@ -297,6 +297,8 @@ function siteToday(d, key) {
   }
   if (key === 'hmp') ((d.hmp || {}).accounts || []).forEach(function (a) {
     add(a.attendance === 'done');
+    var rl = a.roulette;
+    if (rl && (rl.today || rl.eligible)) add(Boolean(rl.today));
     for (var i = 0; i < (a.lectureTarget || 0); i++) { add(i < a.lectureDone); add(i < a.surveyDone); }
   });
   if (key === 'intermd') add((d.intermd || {}).quiz === 'done' || (!d.intermd.quiz && d.intermd.quizToday));
@@ -398,6 +400,42 @@ function renderDoctorville(d) {
   return html;
 }
 
+function rouletteSteps(r) {
+  var full = r.fullDays || 30;
+  return [['10', 10], ['20', 20], ['30', full]].map(function (s) {
+    var used = r.used && r.used[s[0]];
+    return '<span class="pill ' + (used ? 'ok' : (r.nextStep === Number(s[0]) && r.eligible ? 'prog' : 'none')) + '">' + s[1] + '일' + (used ? ' ✓' : '') + '</span>';
+  }).join(' ');
+}
+function renderHmpRoulette(d) {
+  var h = d.hmp || {};
+  var accs = (h.accounts || []).filter(function (a) { return a.roulette; });
+  if (!accs.length) return '';
+  var info = h.roulette || {};
+  var html = '<div class="sec-title">출석 룰렛 · 매월 연속 10·20·30일 달성 시 1회</div>' +
+    '<div class="tbl-wrap"><table><thead><tr><th>계정</th><th>연속 출석</th><th>이번 달 룰렛</th><th>오늘 결과</th></tr></thead><tbody>' +
+    accs.map(function (a) {
+      var r = a.roulette;
+      var res;
+      if (!r.ok) res = pill('fail');
+      else if (r.today) res = '<span class="pill ' + (r.today.kind === 'product' ? 'prog' : 'ok') + '">🎡 <b>' + esc(r.today.reward) + '</b>' + (r.today.kind === 'product' ? ' · 전송 대기' : '') + '</span>';
+      else if (r.eligible) res = pill('wait', '실행 대기');
+      else if (r.nextStep) res = '<span class="sub">' + r.nextStep + '일까지 ' + r.daysLeft + '일</span>';
+      else res = pill('done', '이번 달 완료');
+      var sub = r.last && (!r.today || r.last.date !== (d.date || '')) ? '<span class="sub">최근 ' + esc(r.last.date.slice(5)) + ' ' + esc(r.last.reward) + '</span>' : '';
+      if (r.pendingPrize && r.pendingPrize.length) sub += '<span class="sub">상품 전송 대기: ' + esc(r.pendingPrize.map(function (p) { return p.reward; }).join(', ')) + '</span>';
+      return '<tr><td class="acc">' + esc(a.name) + sub + '</td><td>' + (r.ok ? r.streak + '일' : '-') + '</td><td>' + rouletteSteps(r) + '</td><td>' + res + '</td></tr>';
+    }).join('') + '</tbody></table></div>';
+  var hist = info.history || [];
+  if (hist.length) {
+    html += '<details class="fold"><summary>이번 달 룰렛 당첨 기록<span class="cnt">' + hist.length + '건</span></summary><div class="fold-body tbl-wrap"><table>' +
+      '<thead><tr><th>날짜</th><th>계정</th><th>단계</th><th>보상</th></tr></thead><tbody>' +
+      hist.map(function (x) { return '<tr><td>' + esc(x.date.slice(5)) + '</td><td>' + esc(x.name) + '</td><td>' + x.step + '일</td><td>' + esc(x.reward) + '</td></tr>'; }).join('') +
+      '</tbody></table></div></details>';
+  }
+  return html;
+}
+
 function renderHmp(d) {
   var accs = (d.hmp || {}).accounts || [];
   if (!accs.length) return '<div class="empty">HMP 계정 로그가 없습니다.</div>';
@@ -413,8 +451,9 @@ function renderHmp(d) {
         '<td>' + pill(a.lecture, t ? a.lectureDone + '/' + t : '') + '</td>' +
         '<td>' + pill(a.survey, t ? a.surveyDone + '/' + t : '') + '</td></tr>';
     }).join('') + '</tbody></table></div>' +
+    renderHmpRoulette(d) +
     '<div class="sec-title">자동 실행 시간</div><div class="checks">' +
-    '<div class="check"><span>출석·강의 신청</span><span class="sub">매일 02:00</span></div>' +
+    '<div class="check"><span>출석·룰렛·강의 신청</span><span class="sub">매일 02:00</span></div>' +
     '<div class="check"><span>라이브 강의 입장</span><span class="sub">13:10 · 18:00</span></div>' +
     '<div class="check"><span>강의 후 설문</span><span class="sub">14:00 · 19:00 · 20:00</span></div></div>';
 }
