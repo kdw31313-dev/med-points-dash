@@ -14,7 +14,7 @@
     --prog: #a15c07; --prog-bg: #fdf1dc;
     --wait: #5f6b7a; --wait-bg: #eef1f4;
     --fail: #b4292a; --fail-bg: #fbe9e9;
-    --c-medigate: #2f6fd6; --c-keymedi: #0f766e; --c-doctorville: #6d4fc2; --c-hmp: #c27015; --c-intermd: #c23d6a;
+    --c-medigate: #2f6fd6; --c-keymedi: #0f766e; --c-doctorville: #6d4fc2; --c-hmp: #c27015; --c-intermd: #c23d6a; --c-naverpay: #03a94d;
     --radius: 14px;
   }
   * { box-sizing: border-box; }
@@ -133,7 +133,7 @@
   .pts-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 10px; }
   .pts-head h2 { margin: 0; font-size: 15px; font-weight: 700; }
   .pts-head .sub { font-size: 12px; color: var(--muted); }
-  .pts { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+  .pts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
   .pt { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 15px 13px; min-width: 0; display: flex; flex-direction: column; gap: 9px; position: relative; overflow: hidden; }
   .pt::before { content: ""; position: absolute; left: 0; top: 0; right: 0; height: 3px; background: var(--site-c, var(--accent)); opacity: 0.85; }
   .pt-name { display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; }
@@ -157,6 +157,8 @@
   .pt-use p.cond { color: var(--muted); font-size: 11.5px; }
   .pt-src { font-size: 11px; color: var(--muted); margin-top: auto; }
   .pt-src a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  .pt-acc.sub span:first-child { color: var(--muted); padding-left: 8px; }
+  .pt-acc.sub span:last-child { font-weight: 500; color: var(--ink-2); }
 
   @media (max-width: 1180px) { .pts { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 1020px) { .kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -523,7 +525,35 @@ function renderPoints(d) {
     var src = u && u.sourceUrl ? '<div class="pt-src">출처 <a href="' + esc(u.sourceUrl) + '" target="_blank" rel="noopener">공식 페이지</a> · ' + esc(u.checkedAt || '') + ' 확인</div>' : '';
     return '<article class="pt" style="--site-c:var(--c-' + s.key + ')"><div class="pt-name"><span class="dot" style="background:var(--c-' + s.key + ')"></span>' + s.name + '</div>' +
       total + accHtml + '<div class="pt-meta">' + meta.join('<br>') + '</div>' + use + src + '</article>';
-  }).join('');
+  }).join('') + renderNaverpay((d.points || {}).naverpay);
+}
+// 네이버페이 카드: 다른 사이트 포인트의 전환 도착지(본인 1계정). 전환 가능 여부는 각 사이트 카드 배지에만 둔다.
+function renderNaverpay(n) {
+  n = n || {};
+  var total = n.balance == null
+    ? '<div class="pt-total na">미조회</div>'
+    : '<div class="pt-total">' + fmtN(n.balance) + '<small>원</small></div>';
+  var rows = [];
+  if (n.today) {
+    rows.push('<div class="pt-acc"><span>오늘 적립<i>' + esc(kstStamp(n.today.at).slice(6)) + ' 기준</i></span><span>+' + fmtN(n.today.total) + '</span></div>');
+    (n.today.byType || []).forEach(function (x) { rows.push('<div class="pt-acc sub"><span>' + esc(x.label) + '</span><span>+' + fmtN(x.amount) + '</span></div>'); });
+  } else {
+    rows.push('<div class="pt-acc"><span>오늘 적립</span><span class="na">22:30 조회 전</span></div>');
+  }
+  var a = n.auto;
+  if (a && (a.click.n || a.draw.n)) {
+    rows.push('<div class="pt-acc"><span>자동 적립<i>' + esc(kstStamp(a.at).slice(6)) + '</i></span><span>+' + fmtN(a.click.p + a.draw.p) + '</span></div>');
+    if (a.click.n) rows.push('<div class="pt-acc sub"><span>클릭 적립 ' + a.click.n + '건</span><span>+' + fmtN(a.click.p) + '</span></div>');
+    if (a.draw.n) rows.push('<div class="pt-acc sub"><span>현장결제 뽑기 ' + a.draw.n + '건</span><span>+' + fmtN(a.draw.p) + '</span></div>');
+  } else if (a) {
+    rows.push('<div class="pt-acc"><span>자동 적립</span><span class="na">0건</span></div>');
+  }
+  var meta = '마지막 조회 <b>' + (n.checkedAt ? esc(kstStamp(n.checkedAt)) : '미조회') + '</b>' +
+    (n.error ? ' · <span class="warn">' + esc(n.error) + '</span>' : '') +
+    (!n.ok && n.balanceAt ? '<br>표시 잔액은 ' + esc(kstStamp(n.balanceAt)) + ' 값' : '');
+  return '<article class="pt" style="--site-c:var(--c-naverpay)"><div class="pt-name"><span class="dot" style="background:var(--c-naverpay)"></span>네이버페이</div>' +
+    total + '<div class="pt-accs">' + rows.join('') + '</div><div class="pt-meta">' + meta + '</div>' +
+    '<div class="pt-use"><span class="pt-badge np">전환 도착 계정</span><p>본인 1계정 · 매일 22:30 조회</p></div></article>';
 }
 
 function render(d) {
